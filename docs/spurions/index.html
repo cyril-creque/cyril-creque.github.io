@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  Spurion multiplication explorer (unlisted). Data: data.json, written by spurion_web_export.wls in
-  RGZero/Tests/output/classify_O3 of SpurionPlethysm. To take the page offline, uncomment the exclude
-  lines at the end of docs/_config.yml.
+  Spurion multiplication explorer (unlisted). Data: data.json and lag/*.json, written by spurion_web_export.wls and
+  spurion_web_lagrangian.wls in RGZero/Tests/output/classify_O3 of SpurionPlethysm. To take the page offline,
+  uncomment the exclude lines at the end of docs/_config.yml.
 -->
 <html lang="en">
 <head>
@@ -33,7 +33,35 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 14px/1.45 "Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, serif; }
-  #app { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+  #app { display: grid; grid-template-columns: 300px 1fr auto; height: 100vh; }
+  #lag { width: 420px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden; transition: width 0.35s ease, border-color 0.35s; }
+  #lag.closed { width: 0; border-left-color: transparent; }
+  #lag > * { min-width: 420px; }
+  #lag .lhead { padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
+  #lag .ltitle { display: flex; align-items: center; justify-content: space-between; }
+  #lag .ltitle b { font-size: 16px; font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid #3a3a3a; border-radius: 6px; overflow: hidden; }
+  .seg button { background: transparent; color: var(--muted); border: 0; padding: 3px 10px; font: inherit; font-size: 13px;
+    cursor: pointer; transition: all 0.2s; }
+  .seg button.on { background: var(--text); color: #000; }
+  #lagInfo { margin-top: 8px; font-size: 13.5px; }
+  #lagInfo .k, .fn { color: var(--muted); font-size: 12px; }
+  .fn { margin-top: 6px; min-height: 0; }
+  #lagBody { padding: 8px 18px 16px; }
+  .lline { padding: 7px 0; border-bottom: 1px solid #1a1a1a; transition: opacity 0.4s, background 0.15s; cursor: default; }
+  .lline:hover { background: #141414; }
+  .lline .dim { color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+  .lline .terms { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; line-height: 1.9; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  #lagKey { border-top: 1px solid var(--line); padding: 8px 18px 12px; max-height: 38%; overflow-y: auto; font-size: 12.5px;
+    color: #bdbdbd; }
+  #lagKey:empty { display: none; }
+  #lagKey .mats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; }
+  #lagTab { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 3; writing-mode: vertical-rl;
+    background: #111; color: var(--text); border: 1px solid #3a3a3a; border-right: 0; border-radius: 6px 0 0 6px;
+    padding: 12px 5px; font: inherit; font-size: 13px; cursor: pointer; letter-spacing: 0.06em; }
+  #lagTab:hover { background: #1b1b1b; }
   aside { border-right: 1px solid var(--line); background: var(--panel); overflow: hidden;
     display: flex; flex-direction: column; min-height: 0; }
   aside header { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
@@ -123,7 +151,19 @@
     </div>
     <div id="info"></div>
     <div id="tip"></div>
+    <button id="lagTab">Lagrangian</button>
   </main>
+  <aside id="lag" class="closed">
+    <div class="lhead">
+      <div class="ltitle"><b>Lagrangian</b>
+        <span class="seg"><button data-form="poly">Polynomial</button><button data-form="gm">Gell-Mann</button></span>
+      </div>
+      <div id="lagInfo"></div>
+      <div class="fn" id="lagNote"></div>
+    </div>
+    <div class="scroll" id="lagBody"></div>
+    <div id="lagKey"></div>
+  </aside>
 </div>
 
 <script>
@@ -166,7 +206,7 @@
 
   // ---------- data ----------
   const DATA = await (await fetch('data.json')).json();
-  for (const n in DATA) DATA[n].forEach(g => g.spurions.forEach(s => s.group = g.name));
+  for (const n in DATA) DATA[n].forEach(g => { g.tag = n; g.spurions.forEach(s => s.group = g.name); });
 
   // normal12 (xgfs tabs)
   const NORMAL12 = [[235,172,35],[184,0,88],[0,140,249],[0,110,0],[0,187,173],[209,99,230],
@@ -431,13 +471,125 @@
 
   function renderInfo() {
     const box = document.getElementById('info');
-    if (!preset) { box.classList.remove('show'); return; }
+    const head = document.getElementById('lagInfo');
+    if (!preset) {
+      box.classList.remove('show');
+      head.innerHTML = sel.size ? `<span class="k">${sel.size} spurion${sel.size > 1 ? 's' : ''} selected</span>` : '';
+      renderLag();
+      return;
+    }
     const p = preset.item;
     const fp = p.fp.length ? p.fp.map(i => spurionTeX(G.spurions[i].name)).join(',\\; ') : '\\emptyset';
-    box.innerHTML = `<div>${labelHTML(p.label)}</div>
+    const html = `<div>${labelHTML(p.label)}</div>
       <div style="margin-top:4px">${texHTML('F = \\{' + fp + '\\}')}</div>
       <div style="margin-top:6px"><span class="k">In the ${N === 'O2' ? 'O(2)' : 'O(3)'} classification:</span> ${entryHTML(p.entry)}</div>`;
-    box.classList.add('show');
+    box.innerHTML = html;
+    head.innerHTML = html;
+    box.classList.toggle('show', !lagOpen);
+    renderLag();
+  }
+
+  // ---------- Lagrangian panel ----------
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+  let lagOpen = store.get('spurions.lagOpen') === '1';
+  let form = store.get('spurions.form') === 'gm' ? 'gm' : 'poly';
+  const LAG = new Map();
+  let BASIS = null;
+  const lagFor = g => {
+    const key = `${g.tag}_${g.name}`;
+    if (!LAG.has(key)) LAG.set(key, fetch(`lag/${key}.json`).then(r => r.json()));
+    return LAG.get(key);
+  };
+  const basisFor = () => BASIS || (BASIS = fetch('lag/basis.json').then(r => r.json()));
+
+  function setLagOpen(open) {
+    lagOpen = open; store.set('spurions.lagOpen', open ? '1' : '0');
+    document.getElementById('lag').classList.toggle('closed', !open);
+    document.getElementById('lagTab').textContent = open ? 'Close \u203A' : '\u2039 Lagrangian';
+    document.getElementById('info').classList.toggle('show', !!preset && !open);
+    renderLag();
+    setTimeout(() => layout && fit(true), 380);
+  }
+  function setForm(f) {
+    form = f; store.set('spurions.form', f);
+    document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.form === f));
+    document.getElementById('lagNote').textContent = f === 'gm'
+      ? 'Each multiplet is rescaled by one positive rational relative to its polynomial form.' : '';
+    renderLag(true);
+  }
+
+  // split a TeX sum at its top-level + and - signs, so a long component can wrap between terms
+  function splitSum(tex) {
+    const out = []; let depth = 0, start = 0;
+    for (let i = 0; i < tex.length; i++) {
+      const c = tex[i];
+      if (tex.startsWith('\\left', i)) { depth++; i += 4; continue; }
+      if (tex.startsWith('\\right', i)) { depth--; i += 5; continue; }
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      else if ((c === '+' || c === '-') && depth === 0 && i > 0) {
+        const prev = tex.slice(0, i).trimEnd().slice(-1);
+        if (prev && !'^_{(,=+-'.includes(prev) && !tex.slice(0, i).trimEnd().endsWith('\\left(')) {
+          out.push(tex.slice(start, i).trim()); start = i;
+        }
+      }
+    }
+    out.push(tex.slice(start).trim());
+    return out.filter(t => t.length);
+  }
+
+  function lineHTML(s, comps) {
+    const parts = comps.map((c, k) => {
+      const pieces = splitSum(c);
+      return pieces.map((p, j) => `<span>${texHTML((j ? '{}' : '') + p + (j === pieces.length - 1 && k < comps.length - 1 ? ',' : ''))}</span>`).join('');
+    });
+    return `<div class="dim">${texHTML('[X] = ' + s.dim)}</div><div class="terms">` +
+      `<span>${texHTML(spurionTeX(s.name) + '\\cdot\\left\\langle\\vphantom{1}\\right.')}</span>` +
+      parts.join('') + `<span>${texHTML('\\left.\\vphantom{1}\\right\\rangle')}</span></div>`;
+  }
+
+  function highlightNode(i, on) {
+    gNodes.selectAll('g.node').filter(s => s === G.spurions[i]).select('.disk')
+      .transition().duration(150).attr('stroke', on ? '#fff' : '#000').attr('stroke-width', on ? 3 : 1.2);
+  }
+
+  let lagToken = 0;
+  function renderLag(refresh) {
+    if (!lagOpen || !G) return;
+    const g = G, token = ++lagToken;
+    const ids = [...new Set([...sel.keys(), ...(preset ? preset.fp : [])])]
+      .sort((a, b) => g.spurions[b].dim - g.spurions[a].dim || a - b);
+    const body = d3.select('#lagBody');
+    body.selectAll('.empty').remove();
+    if (!ids.length) {
+      body.selectAll('.lline').transition().duration(300).style('opacity', 0).remove();
+      body.append('div').attr('class', 'empty').text('Click a spurion or load a fixed point.');
+      document.getElementById('lagKey').innerHTML = '';
+      return;
+    }
+    Promise.all([lagFor(g), basisFor()]).then(([L, B]) => {
+      if (token !== lagToken || g !== G) return;
+      const rows = body.selectAll('.lline').data(ids, i => `${g.name}:${i}:${form}`);
+      rows.exit().transition().duration(300).style('opacity', 0).remove();
+      rows.enter().append('div').attr('class', 'lline').style('opacity', 0)
+          .html(i => lineHTML(g.spurions[i], L.spurions[i][form] || L.spurions[i].poly))
+          .on('mouseenter', (e, i) => highlightNode(i, true))
+          .on('mouseleave', (e, i) => highlightNode(i, false))
+        .merge(rows).order()
+          .transition().duration(400).style('opacity', 1);
+      // the lambda_a that appear, in Gell-Mann form
+      const key = document.getElementById('lagKey');
+      if (form !== 'gm') { key.innerHTML = ''; return; }
+      const used = new Set();
+      ids.forEach(i => (L.spurions[i].gm || []).forEach(c => { for (const m of c.matchAll(/\\lambda_\{(\d+)\}/g)) used.add(+m[1]); }));
+      const mats = (B[g.tag === 'O2' ? '2' : '3'] || []).filter(m => used.has(m.label));
+      key.innerHTML = `<div>Contracted with ${texHTML('\\phi\\otimes\\cdots\\otimes\\phi')}: ` +
+        `${texHTML('\\lambda_a\\otimes\\lambda_b = (\\phi^{\\mathsf T}\\lambda_a\\phi)(\\phi^{\\mathsf T}\\lambda_b\\phi)')}, ` +
+        `${texHTML('\\hat e_i \\to \\phi_i')}, ${texHTML('\\mathbb{1} \\to \\phi^{\\mathsf T}\\phi')}; ` +
+        `${texHTML('\\operatorname{tr}(\\lambda_a\\lambda_b) = 2\\delta_{ab}')}.</div>` +
+        (mats.length ? `<div class="mats">${mats.map(m => texHTML(`\\lambda_{${m.label}} = ${m.tex}`)).join('')}</div>` : '');
+    });
   }
 
   // ---------- sidebar ----------
@@ -507,6 +659,7 @@
     history.replaceState(null, '', `#${N}/${g.name}`);
     document.getElementById('presetSearch').value = '';
     renderPresets();
+    d3.select('#lagBody').selectAll('.lline').remove();
     drawGroup();
   }
 
@@ -515,12 +668,16 @@
     document.querySelectorAll('.preset.on').forEach(x => x.classList.remove('on'));
     update();
   };
+  document.getElementById('lagTab').onclick = () => setLagOpen(!lagOpen);
+  document.querySelectorAll('.seg button').forEach(b => b.onclick = () => setForm(b.dataset.form));
   document.getElementById('selfToggle').onchange = e => { showSelf = e.target.checked; update(); };
   window.addEventListener('resize', () => layout && fit(false));
 
   // ---------- start: #O3/dAD12 opens that group ----------
   const [hN, hG] = decodeURIComponent(location.hash.slice(1)).split('/');
   if (DATA[hN]) N = hN;
+  setForm(form);
+  setLagOpen(lagOpen);
   renderGroups();
   selectGroup(DATA[N].find(g => g.name === hG) || DATA[N].find(g => g.name === 'D8') || DATA[N][0]);
 })();
