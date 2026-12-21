@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<!--
+  Spurion multiplication explorer (unlisted). Data: data.json, written by spurion_web_export.wls in
+  RGZero/Tests/output/classify_O3 of SpurionPlethysm. To take the page offline, uncomment the exclude
+  lines at the end of docs/_config.yml.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Spurion multiplication</title>
+<link rel="icon" href="data:,">
+<script>
+  window.MathJax = {
+    tex: { packages: { '[+]': [] } },
+    svg: { fontCache: 'local' },
+    startup: { typeset: false },
+    options: { enableAssistiveMml: false }
+  };
+</script>
+<script src="lib/d3.min.js"></script>
+<script src="lib/tex-svg.js" id="MathJax-script"></script>
+<style>
+  :root {
+    --bg: #000;
+    --panel: #0c0c0c;
+    --line: #262626;
+    --text: #e6e6e6;
+    --muted: #8a8a8a;
+    --accent: #ebac23;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, serif; }
+  #app { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+  aside { border-right: 1px solid var(--line); background: var(--panel); overflow: hidden;
+    display: flex; flex-direction: column; min-height: 0; }
+  aside header { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  aside h1 { font-size: 17px; font-weight: 600; margin: 0 0 4px; letter-spacing: 0.01em; }
+  aside .sub { color: var(--muted); font-size: 12.5px; }
+  .tabs { display: flex; gap: 6px; margin-top: 10px; }
+  .tabs button, .btn { background: transparent; color: var(--text); border: 1px solid #3a3a3a;
+    border-radius: 6px; padding: 4px 12px; font: inherit; cursor: pointer; transition: all 0.2s; }
+  .tabs button.on { background: var(--text); color: #000; border-color: var(--text); }
+  .tabs button:hover, .btn:hover { border-color: #777; }
+  .scroll { overflow-y: auto; flex: 1; min-height: 0; padding: 6px 0 12px; }
+  .section { padding: 8px 16px 2px; color: var(--muted); font-size: 11.5px; text-transform: uppercase;
+    letter-spacing: 0.08em; }
+  .group { display: flex; align-items: baseline; justify-content: space-between; padding: 4px 16px 4px 22px;
+    cursor: pointer; border-left: 2px solid transparent; transition: background 0.15s; }
+  .group:hover { background: #161616; }
+  .group.on { background: #1b1b1b; border-left-color: var(--accent); }
+  .group .meta { color: var(--muted); font-size: 12px; }
+  #presets { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; flex: 1.25; }
+  #presets .head { padding: 10px 16px 6px; display: flex; align-items: center; justify-content: space-between; }
+  #presets .head b { font-weight: 600; }
+  #presetSearch { margin: 0 16px 6px; padding: 5px 8px; background: #111; border: 1px solid #333; color: var(--text);
+    border-radius: 6px; font: inherit; font-size: 13px; }
+  details { padding: 0 8px; }
+  summary { cursor: pointer; padding: 3px 8px; color: #cfcfcf; list-style: none; user-select: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "\25B8"; display: inline-block; width: 14px; color: var(--muted); transition: transform 0.2s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  summary .n { color: var(--muted); font-size: 12px; margin-left: 4px; }
+  .preset { padding: 3px 8px 3px 26px; cursor: pointer; border-radius: 4px; transition: background 0.15s; }
+  .preset:hover { background: #171717; }
+  .preset.on { background: #22201a; outline: 1px solid #5a4a20; }
+  main { position: relative; overflow: hidden; }
+  #toolbar { position: absolute; top: 12px; left: 16px; right: 16px; display: flex; align-items: flex-start;
+    justify-content: space-between; pointer-events: none; z-index: 2; }
+  #toolbar > * { pointer-events: auto; }
+  #title { font-size: 20px; }
+  #title .cat { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  #controls { display: flex; gap: 8px; align-items: center; }
+  #controls label { color: var(--muted); font-size: 13px; user-select: none; cursor: pointer; }
+  #help { position: absolute; left: 16px; bottom: 14px; color: var(--muted); font-size: 12.5px; z-index: 2;
+    max-width: 560px; }
+  #help b { color: #bdbdbd; font-weight: 600; }
+  #info { position: absolute; right: 16px; bottom: 14px; max-width: 46%; text-align: right; z-index: 2;
+    opacity: 0; transition: opacity 0.35s; font-size: 14px; }
+  #info.show { opacity: 1; }
+  #info .k { color: var(--muted); font-size: 12px; }
+  #tip { position: absolute; pointer-events: none; background: rgba(18,18,18,0.94); border: 1px solid #3a3a3a;
+    border-radius: 6px; padding: 6px 9px; font-size: 13px; opacity: 0; transition: opacity 0.15s; z-index: 3;
+    white-space: nowrap; }
+  svg#canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  svg#canvas:active { cursor: grabbing; }
+  .node { cursor: pointer; }
+  .mjx svg { overflow: visible; }
+  mjx-container { color: inherit; }
+  .inline-math svg { vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <header>
+      <h1>Spurion multiplication</h1>
+      <div class="sub">Spurions of the subgroups of $O(2)$ and $O(3)$ at $D=4$.</div>
+      <div class="tabs" id="tabs"></div>
+    </header>
+    <div class="scroll" id="groups"></div>
+    <div id="presets">
+      <div class="head"><b>Fixed points</b><span class="sub" id="presetCount"></span></div>
+      <input id="presetSearch" type="search" placeholder="Filter, e.g. Soft-1 or M21">
+      <div class="scroll" id="presetList"></div>
+    </div>
+  </aside>
+  <main>
+    <div id="toolbar">
+      <div id="title"></div>
+      <div id="controls">
+        <label><input type="checkbox" id="selfToggle"> products returning the spurion itself</label>
+        <button class="btn" id="reset">Reset</button>
+      </div>
+    </div>
+    <svg id="canvas"></svg>
+    <div id="help">
+      Click a spurion: <b>once</b> incoming arrows, <b>twice</b> outgoing, <b>three times</b> both, <b>four times</b> clear.
+      An arrow $X \to Z$ coloured as $Y$ means $Z \in X \cdot Y$. Rings are mass dimensions, from $[V]=4$ at the centre
+      to $[\Lambda]=0$; the angle follows the irrep. Scroll to zoom, drag to pan.
+    </div>
+    <div id="info"></div>
+    <div id="tip"></div>
+  </main>
+</div>
+
+<script>
+(async function () {
+  await MathJax.startup.promise;
+
+  // ---------- TeX helpers ----------
+  const LETTER = { 'V': 'V', 'L': 'L', 'M': 'M', 'T': 'T', '\u039B': '\\Lambda' };
+  const spurionTeX = (s, tilde) => {
+    const c = Array.from(s);
+    const X = LETTER[c[0]] || c[0];
+    return (tilde ? `\\widetilde{${X}}` : X) + `^{(${c[1]})}_{\\mathbf{${c.slice(2).join('')}}}`;
+  };
+  const groupTeX = g => {
+    if (!g) return '';
+    const m = g.match(/^([CD])(\d+)$/);
+    if (m) return `${m[1]}_{${m[2]}}`;
+    return g.replace(/^O\((\d)\)$/, 'O($1)');
+  };
+  const EX = 8.2;  // px per ex at the 16px math size
+  function texSVG(tex, scale = 1) {
+    const node = MathJax.tex2svg(tex, { display: false });
+    const svg = node.querySelector('svg');
+    const w = parseFloat(svg.getAttribute('width')) * EX * scale;
+    const h = parseFloat(svg.getAttribute('height')) * EX * scale;
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    svg.removeAttribute('style');
+    return { svg, w, h };
+  }
+  function texHTML(tex) {
+    const node = MathJax.tex2svg(tex, { display: false });
+    node.querySelectorAll('mjx-assistive-mml').forEach(x => x.remove());
+    node.classList.add('inline-math');
+    return node.outerHTML;
+  }
+  // $...$ in a string to HTML with typeset math
+  const mathText = s => s.replace(/\$([^$]+)\$/g, (_, t) => texHTML(t));
+  document.querySelectorAll('.sub, #help').forEach(el => el.innerHTML = mathText(el.innerHTML));
+
+  // ---------- data ----------
+  const DATA = await (await fetch('data.json')).json();
+  for (const n in DATA) DATA[n].forEach(g => g.spurions.forEach(s => s.group = g.name));
+
+  // normal12 (xgfs tabs)
+  const NORMAL12 = [[235,172,35],[184,0,88],[0,140,249],[0,110,0],[0,187,173],[209,99,230],
+                    [178,69,2],[255,146,135],[89,84,214],[0,198,248],[135,133,0],[0,167,108]];
+
+  // ---------- state ----------
+  let N = 'O2', G = null, layout = null;
+  const sel = new Map();           // spurion index -> 'in' | 'out' | 'both'
+  let preset = null;               // { fp: Set, item }
+  let showSelf = false;
+  const CYCLE = { undefined: 'in', in: 'out', out: 'both', both: undefined };
+
+  // ---------- svg scaffolding ----------
+  const svg = d3.select('#canvas');
+  const defs = svg.append('defs');
+  const root = svg.append('g');
+  const gRings = root.append('g');
+  const gEdges = root.append('g');
+  const gNodes = root.append('g');
+  const zoom = d3.zoom().scaleExtent([0.2, 6]).on('zoom', e => root.attr('transform', e.transform));
+  svg.call(zoom).on('dblclick.zoom', null);
+  const tip = d3.select('#tip');
+
+  const R = 27;                    // node radius
+  const FADE = 450;
+
+  function fit(animate) {
+    const box = svg.node().getBoundingClientRect();
+    const ext = layout.extent + R + 50;
+    const k = Math.min(box.width, box.height - 90) / (2 * ext);
+    const t = d3.zoomIdentity.translate(box.width / 2, box.height / 2 + 18).scale(k);
+    (animate ? svg.transition().duration(600) : svg).call(zoom.transform, t);
+  }
+
+  // ---------- layout: rings by mass dimension, angle by irrep ----------
+  function computeLayout(g) {
+    const sps = g.spurions;
+    const dims = [...new Set(sps.map(s => s.dim))].sort((a, b) => b - a);
+    const nIrr = Math.max(...sps.map(s => s.irrep));
+    const pos = new Array(sps.length);
+    const color = new Array(sps.length);
+    const radii = {}, labelAngle = {};
+    let prev = 0;
+    dims.forEach((d, k) => {
+      const ids = sps.map((s, i) => i).filter(i => sps[i].dim === d);
+      // colour: normal12 by mass dimension, hue shifted inside a dimension as in SpurionCayleyGraph
+      const base = d3.hsl(d3.rgb(...NORMAL12[k % NORMAL12.length]));
+      ids.forEach((i, j) => {
+        const c = d3.hsl(base);
+        if (ids.length > 1) c.h = (c.h + 360 * j * 0.15 / Math.max(1, ids.length - 1)) % 360;
+        color[i] = c.formatHex();
+      });
+      if (k === 0 && ids.length === 1) { pos[ids[0]] = [0, 0]; radii[d] = 0; return; }
+      const need = ids.length * (2 * R + 16) / (2 * Math.PI);
+      const r = Math.max(prev + 125, need, k === 0 ? 70 : 0);
+      radii[d] = r; prev = r;
+      // desired angles: irrep sector, members of one cell spread by rank
+      const byIrrep = d3.group(ids, i => sps[i].irrep);
+      let items = [];
+      for (const [irr, mem] of byIrrep) {
+        const a0 = -Math.PI / 2 + 2 * Math.PI * (irr - 1) / nIrr;
+        const gap = (2 * R + 14) / r;
+        mem.sort((a, b) => sps[a].name.localeCompare(sps[b].name));
+        mem.forEach((i, j) => items.push({ i, a: a0 + (j - (mem.length - 1) / 2) * gap }));
+      }
+      // relax so that neighbours on the ring do not overlap
+      const gap = (2 * R + 14) / r;
+      for (let it = 0; it < 60; it++) {
+        items.sort((p, q) => p.a - q.a);
+        let moved = false;
+        for (let j = 0; j < items.length; j++) {
+          const p = items[j], q = items[(j + 1) % items.length];
+          let da = q.a - p.a; if (j === items.length - 1) da += 2 * Math.PI;
+          if (items.length > 1 && da < gap) { const s = (gap - da) / 2 + 1e-4; p.a -= s; q.a += s; moved = true; }
+        }
+        if (!moved) break;
+      }
+      items.forEach(({ i, a }) => pos[i] = [r * Math.cos(a), r * Math.sin(a)]);
+      // the label of the ring goes in the middle of its widest gap
+      const as = items.map(p => ((p.a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)).sort((p, q) => p - q);
+      let best = [0, -1];
+      as.forEach((a, j) => {
+        const b = j + 1 < as.length ? as[j + 1] : as[0] + 2 * Math.PI;
+        if (b - a > best[1]) best = [(a + b) / 2, b - a];
+      });
+      labelAngle[d] = best[0];
+    });
+    // edges X -> Z with partner Y, for every product
+    const edges = [];
+    g.table.forEach((row, x) => row.forEach((zs, y) => zs.forEach(z => edges.push({ x, y, z }))));
+    return { pos, color, radii, labelAngle, dims, extent: Math.max(...Object.values(radii), 60), edges };
+  }
+
+  // ---------- drawing ----------
+  function markerFor(col) {
+    const id = 'm' + col.slice(1);
+    if (defs.select('#' + id).empty()) {
+      defs.append('marker').attr('id', id).attr('viewBox', '0 -5 10 10').attr('refX', 9).attr('refY', 0)
+        .attr('markerWidth', 7).attr('markerHeight', 7).attr('orient', 'auto')
+        .append('path').attr('d', 'M0,-4.5L10,0L0,4.5Z').attr('fill', col);
+    }
+    return `url(#${id})`;
+  }
+
+  function drawGroup() {
+    layout = computeLayout(G);
+    const sps = G.spurions;
+
+    // faint rings with their mass dimension
+    const rings = gRings.selectAll('g.ring').data(layout.dims.filter(d => layout.radii[d] > 0), d => d);
+    rings.exit().transition().duration(FADE).style('opacity', 0).remove();
+    const re = rings.enter().append('g').attr('class', 'ring').style('opacity', 0);
+    re.append('circle').attr('fill', 'none').attr('stroke', '#1f1f1f').attr('stroke-width', 1);
+    re.append('text').attr('fill', '#5c5c5c').attr('font-size', 13).attr('text-anchor', 'middle');
+    const ra = re.merge(rings);
+    ra.select('circle').attr('r', d => layout.radii[d]);
+    ra.select('text')
+      .attr('x', d => (layout.radii[d] + 16) * Math.cos(layout.labelAngle[d]))
+      .attr('y', d => (layout.radii[d] + 16) * Math.sin(layout.labelAngle[d]) + 4)
+      .text(d => `[X] = ${d}`);
+    ra.transition().duration(FADE).style('opacity', 1);
+
+    // nodes (keyed by group so that a new group fades in fresh)
+    const key = s => s.group + ':' + s.name;
+    const nodes = gNodes.selectAll('g.node').data(sps, key);
+    nodes.exit().transition().duration(FADE).style('opacity', 0).remove();
+    const ne = nodes.enter().append('g').attr('class', 'node').style('opacity', 0)
+      .attr('transform', (s, i) => `translate(${layout.pos[i]})`);
+    ne.append('circle').attr('class', 'halo').attr('r', R + 6).attr('fill', 'none')
+      .attr('stroke', '#fff').attr('stroke-width', 1.6).style('opacity', 0);
+    ne.append('circle').attr('class', 'disk').attr('r', R)
+      .attr('fill', (s, i) => layout.color[i]).attr('stroke', '#000').attr('stroke-width', 1.2);
+    ne.each(function (s) {
+      const { svg: m, w, h } = texSVG(spurionTeX(s.name), 1.0);
+      const g = d3.select(this).append('g').attr('class', 'mjx').style('color', '#fff').style('pointer-events', 'none');
+      g.node().appendChild(m);
+      d3.select(m).attr('x', -w / 2).attr('y', -h / 2);
+    });
+    ne.append('text').attr('class', 'badge').attr('y', R + 20).attr('text-anchor', 'middle')
+      .attr('fill', '#cfcfcf').attr('font-size', 12).style('opacity', 0);
+    ne.on('click', (e, s) => { e.stopPropagation(); clickNode(sps.indexOf(s)); })
+      .on('mousemove', (e, s) => showTip(e, nodeTip(s)))
+      .on('mouseleave', hideTip);
+    ne.transition().delay(FADE * 0.4).duration(FADE).style('opacity', 1);
+
+    gEdges.selectAll('path').transition().duration(FADE).style('opacity', 0).remove();
+    renderTitle();
+    fit(false);
+    update();
+  }
+
+  const IRR = s => `\\mathbf{${Array.from(s.name).slice(2).join('')}}`;
+  function nodeTip(s) {
+    return `${texHTML(spurionTeX(s.name))} &nbsp; <span style="color:#999">[X] = ${s.dim}, irrep ${texHTML(IRR(s))}, ${s.size} coupling${s.size > 1 ? 's' : ''}</span>`;
+  }
+  function showTip(e, html) {
+    const box = document.querySelector('main').getBoundingClientRect();
+    tip.html(html).style('left', (e.clientX - box.left + 14) + 'px').style('top', (e.clientY - box.top + 12) + 'px')
+      .style('opacity', 1);
+  }
+  function hideTip() { tip.style('opacity', 0); }
+
+  function clickNode(i) {
+    const next = CYCLE[sel.get(i)];
+    if (next) sel.set(i, next); else sel.delete(i);
+    update();
+  }
+
+  // the edges on show: those of each selected spurion in its mode, and those inside a preset fixed point
+  function shownEdges() {
+    const out = new Map();
+    for (const e of layout.edges) {
+      if (e.x === e.z && !showSelf) continue;
+      const mx = sel.get(e.x), mz = sel.get(e.z);
+      const fromSel = (mx === 'out' || mx === 'both');
+      const toSel = (mz === 'in' || mz === 'both');
+      const inF = preset && preset.fp.has(e.x) && preset.fp.has(e.y) && preset.fp.has(e.z);
+      if (fromSel || toSel || inF) out.set(`${e.x}-${e.y}-${e.z}`, e);
+    }
+    return [...out.values()];
+  }
+
+  function edgePath(e, slot, n) {
+    const [x1, y1] = layout.pos[e.x], [x2, y2] = layout.pos[e.z];
+    if (e.x === e.z) {
+      // a small loop on the outer side of the node
+      const a = Math.atan2(y1, x1) || -Math.PI / 2;
+      const s = 1 + 0.35 * slot;
+      const p = (ang, rr) => [x1 + rr * Math.cos(ang), y1 + rr * Math.sin(ang)];
+      const [ax, ay] = p(a - 0.45, R + 2), [bx, by] = p(a + 0.45, R + 4);
+      const [c1x, c1y] = p(a - 0.75, R + 34 * s), [c2x, c2y] = p(a + 0.75, R + 34 * s);
+      return `M${ax},${ay} C${c1x},${c1y} ${c2x},${c2y} ${bx},${by}`;
+    }
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+    const ux = dx / L, uy = dy / L, px = -uy, py = ux;
+    const bend = 0.09 + (n > 1 ? -0.16 + 0.32 * slot / (n - 1) : 0);
+    const cx = (x1 + x2) / 2 + px * L * bend, cy = (y1 + y2) / 2 + py * L * bend;
+    const trim = (ax, ay, bx, by, d) => { const l = Math.hypot(bx - ax, by - ay); return [ax + (bx - ax) * d / l, ay + (by - ay) * d / l]; };
+    const [sx, sy] = trim(x1, y1, cx, cy, R + 3);
+    const [tx, ty] = trim(x2, y2, cx, cy, R + 5);
+    return `M${sx},${sy} Q${cx},${cy} ${tx},${ty}`;
+  }
+
+  function update() {
+    const edges = shownEdges();
+    // fan out the arrows sharing a pair of endpoints
+    const byPair = d3.group(edges, e => `${e.x}-${e.z}`);
+    for (const list of byPair.values()) list.sort((a, b) => a.y - b.y).forEach((e, k) => { e.slot = k; e.n = list.length; });
+
+    const paths = gEdges.selectAll('path').data(edges, e => `${G.name}:${e.x}-${e.y}-${e.z}`);
+    paths.exit().transition().duration(FADE).style('opacity', 0).remove();
+    paths.enter().append('path')
+        .attr('fill', 'none').attr('stroke-width', 2.2).attr('stroke-linecap', 'round').style('opacity', 0)
+        .attr('stroke', e => layout.color[e.y]).attr('marker-end', e => markerFor(layout.color[e.y]))
+        .on('mousemove', (ev, e) => showTip(ev, texHTML(spurionTeX(G.spurions[e.x].name) + '\\times' +
+            spurionTeX(G.spurions[e.y].name) + '\\ni' + spurionTeX(G.spurions[e.z].name))))
+        .on('mouseleave', hideTip)
+      .merge(paths)
+        .attr('d', e => edgePath(e, e.slot, e.n))
+        .transition().duration(FADE).style('opacity', 0.82);
+
+    // nodes: selected ones carry a halo and a badge; with anything on show, the rest dim
+    const involved = new Set();
+    edges.forEach(e => { involved.add(e.x); involved.add(e.z); });
+    sel.forEach((m, i) => involved.add(i));
+    if (preset) preset.fp.forEach(i => involved.add(i));
+    const active = sel.size > 0 || preset;
+    const BADGE = { in: 'in', out: 'out', both: 'in + out' };
+    gNodes.selectAll('g.node').filter(s => G.spurions.includes(s)).each(function (s) {
+      const i = G.spurions.indexOf(s);
+      const g = d3.select(this);
+      g.transition().duration(FADE).style('opacity', !active || involved.has(i) ? 1 : 0.28);
+      g.select('.halo').transition().duration(FADE)
+        .style('opacity', sel.has(i) ? 1 : (preset && preset.fp.has(i) ? 0.55 : 0))
+        .attr('stroke-dasharray', sel.has(i) ? null : '3 4');
+      g.select('.badge').text(BADGE[sel.get(i)] || '').transition().duration(FADE).style('opacity', sel.has(i) ? 1 : 0);
+    });
+    renderInfo();
+  }
+
+  // ---------- titles and the preset panel ----------
+  const groupLabelTeX = g => (N === 'O3' && g.schoen) ? g.schoen : groupTeX(g.name);
+  function renderTitle() {
+    const path = G.path.join(' \u203A ');
+    document.getElementById('title').innerHTML =
+      texHTML(groupLabelTeX(G)) + `<span class="cat">${G.name} &middot; order ${G.order} &middot; ${path}</span>`;
+  }
+
+  function labelHTML(label) {
+    const m = label.match(/^(.*) (\S+) \[(.*)\]$/);
+    if (!m) return label;
+    const gens = m[3] === '' ? '\\,' : m[3].split(', ').map(s => spurionTeX(s)).join(',\\, ');
+    return `${m[1]} ${texHTML(groupTeX(m[2]))} ${texHTML('\\left[' + gens + '\\right]')}`;
+  }
+  function entryHTML(en) {
+    if (!en) return '';
+    const gens = en.Generators.length ? en.Generators.map(([s, full]) => spurionTeX(s, !full)).join(',\\, ') : '\\,';
+    return en.Group === ''
+      ? `<b>${en.Class}</b>`
+      : `<b>${en.Class}</b> ${texHTML(groupTeX(en.Group))} ${texHTML('\\left[' + gens + '\\right]')}`;
+  }
+
+  function renderInfo() {
+    const box = document.getElementById('info');
+    if (!preset) { box.classList.remove('show'); return; }
+    const p = preset.item;
+    const fp = p.fp.length ? p.fp.map(i => spurionTeX(G.spurions[i].name)).join(',\\; ') : '\\emptyset';
+    box.innerHTML = `<div>${labelHTML(p.label)}</div>
+      <div style="margin-top:4px">${texHTML('F = \\{' + fp + '\\}')}</div>
+      <div style="margin-top:6px"><span class="k">In the ${N === 'O2' ? 'O(2)' : 'O(3)'} classification:</span> ${entryHTML(p.entry)}</div>`;
+    box.classList.add('show');
+  }
+
+  // ---------- sidebar ----------
+  function renderTabs() {
+    const t = d3.select('#tabs').selectAll('button').data(['O2', 'O3']);
+    t.enter().append('button').html(d => texHTML(d === 'O2' ? 'O(2)' : 'O(3)'))
+      .on('click', (e, d) => { if (d !== N) { N = d; renderGroups(); selectGroup(DATA[N][0]); } })
+      .merge(t).classed('on', d => d === N);
+  }
+
+  function renderGroups() {
+    renderTabs();
+    const box = document.getElementById('groups');
+    box.innerHTML = '';
+    const bySection = d3.group(DATA[N], g => g.path.join(' \u203A '));
+    for (const [sec, gs] of bySection) {
+      const h = document.createElement('div'); h.className = 'section'; h.textContent = sec; box.appendChild(h);
+      gs.slice().sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)).forEach(g => {
+        const row = document.createElement('div'); row.className = 'group'; row.dataset.name = g.name;
+        row.innerHTML = `<span>${texHTML(groupLabelTeX(g))}</span><span class="meta">${N === 'O3' ? g.name + ' &middot; ' : ''}${g.order}</span>`;
+        row.onclick = () => selectGroup(g);
+        box.appendChild(row);
+      });
+    }
+  }
+
+  function renderPresets() {
+    const q = document.getElementById('presetSearch').value.trim().toLowerCase();
+    const list = document.getElementById('presetList');
+    list.innerHTML = '';
+    const items = G.presets.filter(p => !q || p.label.toLowerCase().includes(q) ||
+      p.fp.some(i => G.spurions[i].name.toLowerCase().includes(q)));
+    document.getElementById('presetCount').textContent = `${items.length}${q ? ' of ' + G.presets.length : ''}`;
+    const order = c => c === 'Enhanced' ? 0 : c === 'Protected' ? 1 : /^Generic/.test(c) ? 2 : 3;
+    const byClass = [...d3.group(items, p => p.class)].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0], undefined, { numeric: true }));
+    for (const [cls, ps] of byClass) {
+      const d = document.createElement('details');
+      if (q || byClass.length === 1) d.open = true;
+      d.innerHTML = `<summary>${cls}<span class="n">${ps.length}</span></summary>`;
+      let filled = false;
+      const fill = () => {
+        if (filled) return; filled = true;
+        ps.forEach(p => {
+          const row = document.createElement('div'); row.className = 'preset';
+          row.innerHTML = labelHTML(p.label);
+          row.title = 'F = {' + p.fp.map(i => G.spurions[i].name).join(', ') + '}';
+          row.onclick = () => {
+            const same = preset && preset.item === p;
+            document.querySelectorAll('.preset.on').forEach(x => x.classList.remove('on'));
+            preset = same ? null : { fp: new Set(p.fp), item: p };
+            if (!same) row.classList.add('on');
+            update();
+          };
+          d.appendChild(row);
+        });
+      };
+      d.addEventListener('toggle', () => d.open && fill());
+      if (d.open) fill();
+      list.appendChild(d);
+    }
+  }
+  document.getElementById('presetSearch').addEventListener('input', renderPresets);
+
+  function selectGroup(g) {
+    G = g; sel.clear(); preset = null;
+    document.querySelectorAll('.group').forEach(r => r.classList.toggle('on', r.dataset.name === g.name));
+    history.replaceState(null, '', `#${N}/${g.name}`);
+    document.getElementById('presetSearch').value = '';
+    renderPresets();
+    drawGroup();
+  }
+
+  document.getElementById('reset').onclick = () => {
+    sel.clear(); preset = null;
+    document.querySelectorAll('.preset.on').forEach(x => x.classList.remove('on'));
+    update();
+  };
+  document.getElementById('selfToggle').onchange = e => { showSelf = e.target.checked; update(); };
+  window.addEventListener('resize', () => layout && fit(false));
+
+  // ---------- start: #O3/dAD12 opens that group ----------
+  const [hN, hG] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (DATA[hN]) N = hN;
+  renderGroups();
+  selectGroup(DATA[N].find(g => g.name === hG) || DATA[N].find(g => g.name === 'D8') || DATA[N][0]);
+})();
+</script>
+</body>
+</html>
