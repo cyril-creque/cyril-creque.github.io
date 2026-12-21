@@ -421,8 +421,8 @@
     paths.enter().append('path')
         .attr('fill', 'none').attr('stroke-width', 2.2).attr('stroke-linecap', 'round').style('opacity', 0)
         .attr('stroke', e => layout.color[e.y]).attr('marker-end', e => markerFor(layout.color[e.y]))
-        .on('mousemove', (ev, e) => showTip(ev, texHTML(spurionTeX(G.spurions[e.x].name) + '\\times' +
-            spurionTeX(G.spurions[e.y].name) + '\\ni' + spurionTeX(G.spurions[e.z].name))))
+        .on('mousemove', (ev, e) => showTip(ev, texHTML(spurionTeX(G.spurions[e.x].name) + ' \\times ' +
+            spurionTeX(G.spurions[e.y].name) + ' \\ni ' + spurionTeX(G.spurions[e.z].name))))
         .on('mouseleave', hideTip)
       .merge(paths)
         .attr('d', e => edgePath(e, e.slot, e.n))
