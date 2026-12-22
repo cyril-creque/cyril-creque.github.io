@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-  Spurion multiplication explorer (unlisted). Data: data.json and lag/*.json, written by spurion_web_export.wls and
-  spurion_web_lagrangian.wls in RGZero/Tests/output/classify_O3 of SpurionPlethysm. To take the page offline,
+  Spurion multiplication explorer (unlisted). Data: data.json, lag/*.json and shape.json, written by spurion_web_export.wls,
+  spurion_web_lagrangian.wls and spurion_web_shape.wls in RGZero/Tests/output/classify_O3 of SpurionPlethysm. To take the page offline,
   uncomment the exclude lines at the end of docs/_config.yml.
 -->
 <html lang="en">
@@ -58,6 +58,41 @@
     color: #bdbdbd; }
   #lagKey:empty { display: none; }
   #lagKey .mats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; }
+  .eye { float: right; background: transparent; border: 1px solid transparent; border-radius: 5px; color: #8a8a8a; padding: 2px 5px;
+    cursor: pointer; line-height: 0; transition: color 0.15s, border-color 0.15s; }
+  .eye:hover, .eye:focus-visible { color: #fff; border-color: #555; }
+  .eye.on { color: #000; background: var(--text); }
+  #focusBox { display: none; }
+  #lag.focus #focusBox { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 10px 18px 14px; }
+  #lag.focus #lagBody { flex: 0 1 auto; max-height: 34%; padding-bottom: 6px; }
+  #lag.focus #lagKey { display: none; }
+  .k { color: var(--muted); font-size: 12px; }
+  .fcomp { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 8px; }
+  .fcomp:empty { display: none; }
+  .fcomp button { background: transparent; border: 1px solid #3a3a3a; color: var(--text); border-radius: 5px; min-width: 26px; padding: 1px 6px;
+    font: inherit; font-size: 13px; cursor: pointer; }
+  .fcomp button.on { background: var(--text); color: #000; }
+  .fgrid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .fplot { position: relative; border: 1px solid var(--line); border-radius: 8px; background: #000; aspect-ratio: 1; overflow: hidden; min-width: 0; }
+  .fstage { position: absolute; inset: 0; }
+  .fstage canvas { width: 100% !important; height: 100% !important; display: block; touch-action: none; cursor: grab; }
+  .fstage .empty { padding: 16px; }
+  .plot2 { width: 100%; height: 100%; display: block; }
+  .fview { position: absolute; right: 8px; top: 8px; font-size: 12px; padding: 2px 9px; background: #0c0c0c; }
+  .flist { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+  .fgen { display: grid; gap: 1px; text-align: left; background: #111; color: var(--text); border: 1px solid #3a3a3a; border-radius: 6px;
+    padding: 5px 9px; font: inherit; font-size: 13px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+  .fgen:hover, .fgen:focus-visible { border-color: #888; }
+  .fgen.on { background: #22201a; border-color: #8a6d25; }
+  .fdesc { font-size: 12px; color: #bdbdbd; } .fgen .cnt { color: var(--muted); font-size: 11.5px; }
+  .freset { font-size: 13px; } .btn:disabled { opacity: 0.4; cursor: default; }
+  .fout { margin-top: 10px; min-height: 44px; line-height: 1.9; }
+  .fmath { display: inline-block; }
+  @media (min-width: 1180px) {
+    #lag.focus:not(.closed) { width: 560px; }
+    #lag.focus > * { min-width: 560px; }
+    #lag.focus .fgrid { grid-template-columns: minmax(0, 1fr) 168px; }
+  }
   #lagTab { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 3; writing-mode: vertical-rl;
     background: #111; color: var(--text); border: 1px solid #3a3a3a; border-right: 0; border-radius: 6px 0 0 6px;
     padding: 12px 5px; font: inherit; font-size: 13px; cursor: pointer; letter-spacing: 0.06em; }
@@ -162,6 +197,7 @@
       <div class="fn" id="lagNote"></div>
     </div>
     <div class="scroll" id="lagBody"></div>
+    <div id="focusBox"></div>
     <div id="lagKey"></div>
   </aside>
 </div>
@@ -504,6 +540,7 @@
   const basisFor = () => BASIS || (BASIS = fetch('lag/basis.json').then(r => r.json()));
 
   function setLagOpen(open) {
+    if (!open && focus !== null) setFocus(null);
     lagOpen = open; store.set('spurions.lagOpen', open ? '1' : '0');
     document.getElementById('lag').classList.toggle('closed', !open);
     document.getElementById('lagTab').textContent = open ? 'Close \u203A' : '\u2039 Lagrangian';
@@ -544,7 +581,8 @@
       const pieces = splitSum(c);
       return pieces.map((p, j) => `<span>${texHTML((j ? '{}' : '') + p + (j === pieces.length - 1 && k < comps.length - 1 ? ',' : ''))}</span>`).join('');
     });
-    return `<div class="dim">${texHTML('[X] = ' + s.dim)}</div><div class="terms">` +
+    return `<div class="dim"><button class="eye" title="Show shape" aria-label="Show shape" aria-pressed="false">${EYE}</button>` +
+      `${texHTML('[X] = ' + s.dim)}</div><div class="terms">` +
       `<span>${texHTML(spurionTeX(s.name) + '\\cdot\\left\\langle\\vphantom{1}\\right.')}</span>` +
       parts.join('') + `<span>${texHTML('\\left.\\vphantom{1}\\right\\rangle')}</span></div>`;
   }
@@ -554,12 +592,48 @@
       .transition().duration(150).attr('stroke', on ? '#fff' : '#000').attr('stroke-width', on ? 3 : 1.2);
   }
 
+  // ---------- focus on one spurion: its shape and the generators (lib/focus.js, loaded on first use) ----------
+  const EYE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
+    '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  let focus = null, focusView = null, focusToken = 0, focusScroll = 0, SHAPE = null;
+  const shapeFor = () => SHAPE || (SHAPE = Promise.all([fetch('shape.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), import('./lib/focus.js')])
+    .catch(e => { SHAPE = null; throw e; }));
+
+  function setFocus(i) {
+    if (i === focus) return;
+    const box = document.getElementById('focusBox'), lag = document.getElementById('lag'), body = document.getElementById('lagBody');
+    const was = focus, token = ++focusToken;
+    if (was === null) focusScroll = body.scrollTop;
+    focus = i;
+    if (focusView) { focusView.destroy(); focusView = null; }
+    box.innerHTML = '';
+    lag.classList.toggle('focus', i !== null);
+    renderLag();
+    if ((was === null) !== (i === null)) setTimeout(() => layout && fit(true), 380);
+    if (i === null) { setTimeout(() => { body.scrollTop = focusScroll; }, 30); return; }
+    box.innerHTML = '<div class="empty">Loading\u2026</div>';
+    const g = G, s = g.spurions[i], n = g.tag === 'O2' ? 2 : 3;
+    shapeFor().then(async ([S, F]) => {
+      if (token !== focusToken) return;
+      const d = S[`${g.tag}_${g.name}`], deg = 4 - s.dim, r = Array.from(s.name)[1];
+      const comps = d.spurions[i];
+      const v = await F.open({ host: box, d3, tex: texHTML, n, gens: d.gens, comps,
+        caption: `${texHTML('p_k')}: components in the polynomial basis; degree ${deg}, rank ${r}.` });
+      if (token !== focusToken) v.destroy(); else focusView = v;
+    }).catch(() => { if (token === focusToken) box.innerHTML = '<div class="empty">The plot could not be loaded. Close and reopen to try again.</div>'; });
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && focus !== null) setFocus(null); });
+
   let lagToken = 0;
   function renderLag(refresh) {
     if (!lagOpen || !G) return;
     const g = G, token = ++lagToken;
-    const ids = [...new Set([...sel.keys(), ...(preset ? preset.fp : [])])]
+    let ids = [...new Set([...sel.keys(), ...(preset ? preset.fp : [])])]
       .sort((a, b) => g.spurions[b].dim - g.spurions[a].dim || a - b);
+    if (focus !== null) {
+      if (!ids.includes(focus)) { setFocus(null); return; }
+      ids = [focus];
+    }
     const body = d3.select('#lagBody');
     body.selectAll('.empty').remove();
     if (!ids.length) {
@@ -571,12 +645,19 @@
     Promise.all([lagFor(g), basisFor()]).then(([L, B]) => {
       if (token !== lagToken || g !== G) return;
       const rows = body.selectAll('.lline').data(ids, i => `${g.name}:${i}:${form}`);
-      rows.exit().transition().duration(300).style('opacity', 0).remove();
+      if (focus !== null) rows.exit().interrupt().remove();
+      else rows.exit().transition().duration(300).style('opacity', 0).remove();
       rows.enter().append('div').attr('class', 'lline').style('opacity', 0)
           .html(i => lineHTML(g.spurions[i], L.spurions[i][form] || L.spurions[i].poly))
           .on('mouseenter', (e, i) => highlightNode(i, true))
           .on('mouseleave', (e, i) => highlightNode(i, false))
+          .on('click', (e, i) => { if (e.target.closest('.eye')) setFocus(focus === i ? null : i); })
         .merge(rows).order()
+          .each(function (i) {
+            const b = this.querySelector('.eye'), on = focus === i;
+            b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+            b.title = on ? 'Back to the full Lagrangian' : 'Show shape'; b.setAttribute('aria-label', b.title);
+          })
           .transition().duration(400).style('opacity', 1);
       // the lambda_a that appear, in Gell-Mann form
       const key = document.getElementById('lagKey');
@@ -659,6 +740,7 @@
     history.replaceState(null, '', `#${N}/${g.name}`);
     document.getElementById('presetSearch').value = '';
     renderPresets();
+    if (focus !== null) setFocus(null);
     d3.select('#lagBody').selectAll('.lline').remove();
     drawGroup();
   }
