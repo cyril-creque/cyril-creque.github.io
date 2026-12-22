@@ -131,6 +131,17 @@ function realY(l, m, x) {
   const N = Math.sqrt((2 * l + 1) / (4 * Math.PI) * fact(l - a) / fact(l + a));
   return N * p0 * (m === 0 ? 1 : Math.SQRT2 * (m > 0 ? re : im));
 }
+// rank of a component p = |x|^(d - r) h_r, from p itself: the r = d, d - 2, ... whose harmonics reproduce p
+function rankOf(p, n) {
+  const X = sample(n, 60), v = X.map(x => evalP(p, x)), top = Math.max(...v.map(Math.abs));
+  for (let r = p[0][1].reduce((a, b) => a + b, 0); r > 0; r -= 2) {
+    const B = n === 3 ? X.map(x => Array.from({ length: 2 * r + 1 }, (_, i) => realY(r, i - r, x)))
+      : X.map(x => { const t = r * Math.atan2(x[1], x[0]); return [Math.cos(t), Math.sin(t)]; });
+    const c = solve(B, v.map(a => [a]));
+    if (B.every((b, i) => Math.abs(b.reduce((s, a, j) => s + a * c[j][0], 0) - v[i]) < 1e-7 * top)) return r;
+  }
+  return 0;
+}
 // coefficients of f (rank l on the sphere) on Y_(l,m), normalized to unit length: [[m, c], ...]
 function harmonics(f, l) {
   const X = sample(3, 60), ms = Array.from({ length: 2 * l + 1 }, (_, i) => i - l);
@@ -353,10 +364,10 @@ function plot3D(host, T, tex) {
 
 // ---------- the view ----------
 /*
-  open({ host, d3, tex, n, rank, gens, comps, caption }): builds the view in host and returns { destroy }.
+  open({ host, d3, tex, n, gens, comps, caption }): builds the view in host and returns { destroy }.
   comps: the components of the spurion; gens: generator matrices; tex: TeX -> HTML.
 */
-export async function open({ host, d3, tex, n, rank, gens, comps, caption }) {
+export async function open({ host, d3, tex, n, gens, comps, caption }) {
   const T = n === 3 ? await import('./three.bundle.js') : null;
   host.innerHTML = `
     <div class="fcomp"></div>
@@ -373,7 +384,7 @@ export async function open({ host, d3, tex, n, rank, gens, comps, caption }) {
   try { plot = n === 3 ? plot3D(stage, T, tex) : plot2D(stage, d3, tex); }
   catch (e) { stage.innerHTML = '<div class="empty">This browser could not start WebGL, so the 3D plot is unavailable.</div>'; plot = { set() {}, matrix() {}, hint() {}, resetView() {}, curves() {}, destroy() {} }; }
 
-  const G = gens.map(describe), m = comps.length,
+  const G = gens.map(describe), m = comps.length, rank = rankOf(comps[0], n),
     ids = independent(comps, n), basis = ids.map(k => comps[k]), D = gens.map(g => actionMatrix(basis, g));
   let comp = 0, word = [], cur = eye(n), raf = 0, lobes = true;
 
@@ -457,4 +468,4 @@ export async function open({ host, d3, tex, n, rank, gens, comps, caption }) {
   plot.set(comps[0]); plot.matrix(cur); report();
   return { destroy() { if (raf) cancelAnimationFrame(raf); plot.destroy(); host.innerHTML = ''; } };
 }
-export const _test = { realY, harmonics, contentTeX, describe, independent, actionMatrix, numTeX, mul, near, orderOf };
+export const _test = { rankOf, realY, harmonics, contentTeX, describe, independent, actionMatrix, numTeX, mul, near, orderOf };

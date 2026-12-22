@@ -593,11 +593,12 @@
       .transition().duration(150).attr('stroke', on ? '#fff' : '#000').attr('stroke-width', on ? 3 : 1.2);
   }
 
+  // change ?v= below whenever focus.js or shape.json changes, so that a cached copy is never mixed with a new page
   // ---------- focus on one spurion: its shape and the generators (lib/focus.js, loaded on first use) ----------
   const EYE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
     '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   let focus = null, focusView = null, focusToken = 0, focusScroll = 0, SHAPE = null;
-  const shapeFor = () => SHAPE || (SHAPE = Promise.all([fetch('shape.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), import('./lib/focus.js')])
+  const shapeFor = () => SHAPE || (SHAPE = Promise.all([fetch('shape.json?v=ad05a03c').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), import('./lib/focus.js?v=ad05a03c')])
     .catch(e => { SHAPE = null; throw e; }));
 
   function setFocus(i) {
@@ -618,7 +619,7 @@
       if (token !== focusToken) return;
       const d = S[`${g.tag}_${g.name}`], deg = 4 - s.dim, r = Array.from(s.name)[1];
       const comps = d.spurions[i];
-      const v = await F.open({ host: box, d3, tex: texHTML, n, rank: +r, gens: d.gens, comps,
+      const v = await F.open({ host: box, d3, tex: texHTML, n, gens: d.gens, comps,
         caption: `${texHTML('p_k')}: components in the polynomial basis; degree ${deg}, rank ${r}.` });
       if (token !== focusToken) v.destroy(); else focusView = v;
     }).catch(() => { if (token === focusToken) box.innerHTML = '<div class="empty">The plot could not be loaded. Close and reopen to try again.</div>'; });
