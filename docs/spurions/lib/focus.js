@@ -117,6 +117,48 @@ function actionMatrix(basis, g) {
 }
 const expand = (basis, p, n) => { const X = sample(n, 60); return solve(X.map(x => basis.map(q => evalP(q, x))), X.map(x => [evalP(p, x)])).map(r => r[0]); };
 
+// ---------- harmonic content ----------
+/*
+  Real spherical harmonics, orthonormal on the sphere, polar axis phi_3, no Condon-Shortley phase:
+  Y_(l,m) = N P_l^|m|(cos th) x { sqrt2 cos(m ph), m > 0;  1, m = 0;  sqrt2 sin(|m| ph), m < 0 }.
+*/
+function realY(l, m, x) {
+  const a = Math.abs(m), z = x[2], fact = k => k < 2 ? 1 : k * fact(k - 1);
+  let re = 1, im = 0;                               // (x + i y)^a = sin^a(th) e^(i a ph)
+  for (let i = 0; i < a; i++) [re, im] = [re * x[0] - im * x[1], re * x[1] + im * x[0]];
+  let p0 = 1, p1; for (let i = 1; i <= a; i++) p0 *= 2 * i - 1;       // P_l^a / sin^a(th) by recursion in l
+  if (l > a) { p1 = z * (2 * a + 1) * p0; for (let k = a + 2; k <= l; k++) [p0, p1] = [p1, ((2 * k - 1) * z * p1 - (k + a - 1) * p0) / (k - a)]; p0 = p1; }
+  const N = Math.sqrt((2 * l + 1) / (4 * Math.PI) * fact(l - a) / fact(l + a));
+  return N * p0 * (m === 0 ? 1 : Math.SQRT2 * (m > 0 ? re : im));
+}
+// coefficients of f (rank l on the sphere) on Y_(l,m), normalized to unit length: [[m, c], ...]
+function harmonics(f, l) {
+  const X = sample(3, 60), ms = Array.from({ length: 2 * l + 1 }, (_, i) => i - l);
+  const c = solve(X.map(x => ms.map(m => realY(l, m, x))), X.map(x => [f(x)])).map(r => r[0]), n = Math.hypot(...c);
+  return ms.map((m, i) => [m, c[i] / n]).filter(q => Math.abs(q[1]) > 1e-7).sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]) || b[0] - a[0]);
+}
+// c as sqrt(p/q) when c^2 is a simple fraction, else decimals
+function weightTeX(c) {
+  const a = c * c; if (Math.abs(a - 1) < 1e-9) return '';
+  for (let q = 2; q <= 256; q++) { const p = Math.round(a * q); if (p && Math.abs(p / q - a) < 1e-10) {
+    const r = Math.sqrt(p), t = Math.sqrt(q), R = Number.isInteger(r), Q = Number.isInteger(t);
+    return R && Q ? `\\tfrac{${r}}{${t}}` : `\\sqrt{\\tfrac{${p}}{${q}}}`; } }
+  return Math.abs(c).toFixed(3) + '\\,';
+}
+// TeX pieces of the harmonic content of f: O(3) in Y_(l,m), O(2) as cos(r th - delta)
+function contentTeX(f, r, n) {
+  if (n === 3) {
+    const h = harmonics(f, r);
+    return h.map(([m, c], i) => (c < 0 ? '-' : i ? '+' : '') + weightTeX(c) + `Y_{${r},${m}}`);
+  }
+  if (r === 0) return [f([1, 0]) < 0 ? '-1' : '1'];
+  const X = sample(2, 40), [[a], [b]] = solve(X.map(x => { const t = Math.atan2(x[1], x[0]); return [Math.cos(r * t), Math.sin(r * t)]; }), X.map(x => [f(x)]));
+  const d = Math.atan2(b, a), th = `${r === 1 ? '' : r}\\theta`, is = x => Math.abs(d - x) < 1e-7;
+  if (is(0)) return [`\\cos ${th}`]; if (is(Math.PI) || is(-Math.PI)) return [`-\\cos ${th}`];
+  if (is(Math.PI / 2)) return [`\\sin ${th}`]; if (is(-Math.PI / 2)) return [`-\\sin ${th}`];
+  return [`\\cos\\left(${th} ${d > 0 ? '-' : '+'} ${angTeX(Math.abs(d))}\\right)`];
+}
+
 // ---------- generators: name, order, and the path from 1 to g used to animate it ----------
 function vecTeX(n) {
   const names = ['\\hat e_1', '\\hat e_2', '\\hat e_3'];
@@ -154,15 +196,25 @@ function describe(g) {
     path: t => t < 0.5 ? rot3(ax, 2 * t * ph) : mul(refl(ax, 2 * t - 1), rot3(ax, ph)) };
 }
 
+// the MathJax drawing of phi_k as a standalone <svg>, em = pixels per em
+function axisLabel(tex, k, em, color) {
+  const d = document.createElement('div'); d.innerHTML = tex(`\\phi_{${k}}`);
+  const l = d.querySelector('svg'), [, , w, h] = l.getAttribute('viewBox').split(/\s+/).map(Number);
+  l.removeAttribute('style'); l.setAttribute('color', color);
+  l.setAttribute('width', w * em / 1000); l.setAttribute('height', h * em / 1000);
+  return { svg: l, w: w * em / 1000, h: h * em / 1000 };
+}
+
 // ---------- 2D plot (d3) ----------
-function plot2D(host, d3) {
+function plot2D(host, d3, tex) {
   const S = 150, svg = d3.select(host).append('svg').attr('viewBox', '-200 -200 400 400').attr('class', 'plot2');
   const fixed = svg.append('g');
   fixed.append('circle').attr('r', S).attr('fill', 'none').attr('stroke', '#262626');
   [[1, 0, '1'], [0, 1, '2']].forEach(([x, y, k]) => {
     fixed.append('line').attr('x1', -182 * x).attr('y1', 182 * y).attr('x2', 182 * x).attr('y2', -182 * y).attr('stroke', '#3a3a3a');
-    const t = fixed.append('text').attr('x', 184 * x + 8 * y).attr('y', -184 * y - 8 * x).attr('fill', '#9a9a9a').attr('font-size', 15).attr('font-style', 'italic');
-    t.append('tspan').text('\u03C6'); t.append('tspan').attr('dy', 4).attr('font-size', 11).attr('font-style', 'normal').text(k);
+    const l = axisLabel(tex, k, 17, '#b5b5b5');
+    l.svg.setAttribute('x', x ? 196 - l.w : 7); l.svg.setAttribute('y', x ? -l.h - 5 : -194);
+    fixed.node().appendChild(l.svg);
   });
   const shape = svg.append('g'), hint = svg.append('g');
   svg.append('clipPath').attr('id', 'fdisc').append('circle').attr('r', S);
@@ -213,7 +265,7 @@ function plot2D(host, d3) {
 }
 
 // ---------- 3D plot (three.js), rendered on demand ----------
-function plot3D(host, T) {
+function plot3D(host, T, tex) {
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, 0.1, 50);
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -237,11 +289,12 @@ function plot3D(host, T) {
   // fixed axes, so that turning the camera and applying a rotation look different
   for (let k = 0; k < 3; k++) {
     const e = [0, 0, 0]; e[k] = 1.3; scene.add(line(e.map(x => -x), e, 0x5a5a5a));
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'); x.fillStyle = '#b5b5b5'; x.font = 'italic 38px Georgia, serif'; x.fillText('\u03C6', 10, 42);
-    x.font = '24px Georgia, serif'; x.fillText(String(k + 1), 34, 52);
-    const s = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), depthTest: false }));
-    s.scale.set(0.3, 0.3, 1); e[k] = 1.45; s.position.set(...e); scene.add(s);
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const map = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthTest: false }));
+    s.scale.set(0.34, 0.34, 1); e[k] = 1.47; s.position.set(...e); scene.add(s);
+    const l = axisLabel(tex, k + 1, 76, '#c4c4c4'), img = new Image();
+    img.onload = () => { if (dead) return; c.getContext('2d').drawImage(img, (128 - l.w) / 2, (128 - l.h) / 2, l.w, l.h); map.needsUpdate = true; draw(); };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(l.svg));
   }
   // sphere grid, shared by all components
   const NU = 72, NV = 144, V = (NU + 1) * (NV + 1), dirs = [], index = [];
@@ -300,10 +353,10 @@ function plot3D(host, T) {
 
 // ---------- the view ----------
 /*
-  open({ host, d3, tex, n, gens, comps, caption }): builds the view in host and returns { destroy }.
+  open({ host, d3, tex, n, rank, gens, comps, caption }): builds the view in host and returns { destroy }.
   comps: the components of the spurion; gens: generator matrices; tex: TeX -> HTML.
 */
-export async function open({ host, d3, tex, n, gens, comps, caption }) {
+export async function open({ host, d3, tex, n, rank, gens, comps, caption }) {
   const T = n === 3 ? await import('./three.bundle.js') : null;
   host.innerHTML = `
     <div class="fcomp"></div>
@@ -312,11 +365,12 @@ export async function open({ host, d3, tex, n, gens, comps, caption }) {
       <div class="fgens"><div class="k">Generators</div><div class="flist"></div><button class="btn freset">Reset generators</button></div>
     </div>
     <div class="fout" aria-live="polite"></div>
+    <div class="fharm"></div>
     <div class="fn">${caption} Distance from the origin is |p|; <span style="color:${POS}">blue</span> is p &gt; 0 and
-      <span style="color:${NEG}">yellow</span> is p &lt; 0. Generators act on the left, the latest one leftmost.<span class="fdep"></span></div>`;
+      <span style="color:${NEG}">yellow</span> is p &lt; 0. Generators act on the left, the latest one leftmost.${n === 3 ? ` ${tex('Y_{\\ell,m}')}: orthonormal real harmonics about ${tex('\\phi_3')}, with ${tex('\\cos m\\varphi')} for ${tex('m>0')} and ${tex('\\sin|m|\\varphi')} for ${tex('m<0')}; ${tex('\\varphi')} is the azimuth.` : ''}<span class="fdep"></span></div>`;
   const $ = s => host.querySelector(s), stage = $('.fstage'), viewBtn = $('.fview');
   let plot;
-  try { plot = n === 3 ? plot3D(stage, T) : plot2D(stage, d3); }
+  try { plot = n === 3 ? plot3D(stage, T, tex) : plot2D(stage, d3, tex); }
   catch (e) { stage.innerHTML = '<div class="empty">This browser could not start WebGL, so the 3D plot is unavailable.</div>'; plot = { set() {}, matrix() {}, hint() {}, resetView() {}, curves() {}, destroy() {} }; }
 
   const G = gens.map(describe), m = comps.length,
@@ -334,7 +388,18 @@ export async function open({ host, d3, tex, n, gens, comps, caption }) {
     return v;
   }
   function product() { let M = eye(n); word.forEach(w => { for (let k = 0; k < w.k; k++) M = mul(G[w.i].g, M); }); return M; }
+  // (l, m) or r of what is drawn, with its expansion
+  function harmonic() {
+    const v = vector(), f = x => basis.reduce((s, p, j) => s + v[j] * evalP(p, x), 0);
+    const w = word.slice().reverse().map(x => `g_{${x.i + 1}}${x.k > 1 ? `^{${x.k}}` : ''}`).join('\\,');
+    const name = (w ? `${w}\\cdot ` : '') + `p_{${comp + 1}}`, parts = contentTeX(f, rank, n);
+    const one = n === 3 && parts.length === 1 ? harmonics(f, rank)[0][0] : null;
+    const head = n === 2 ? `r = ${rank}` : one !== null ? `(\\ell, m) = (${rank}, ${one})` : `\\ell = ${rank}`;
+    $('.fharm').innerHTML = `<span class="fhead">${tex(head)}</span> <span class="fmath">${tex(`${name}\\propto`)}</span> ` +
+      parts.map((t, i) => `<span class="fmath">${tex((i ? '{}' : '') + t)}</span>`).join(' ');
+  }
   function report() {
+    harmonic();
     const p = `p_{${comp + 1}}`, last = word[word.length - 1];
     host.querySelectorAll('.fgen').forEach((b, i) => {
       const on = last && last.i === i;
@@ -392,4 +457,4 @@ export async function open({ host, d3, tex, n, gens, comps, caption }) {
   plot.set(comps[0]); plot.matrix(cur); report();
   return { destroy() { if (raf) cancelAnimationFrame(raf); plot.destroy(); host.innerHTML = ''; } };
 }
-export const _test = { describe, independent, actionMatrix, numTeX, mul, near, orderOf };
+export const _test = { realY, harmonics, contentTeX, describe, independent, actionMatrix, numTeX, mul, near, orderOf };
