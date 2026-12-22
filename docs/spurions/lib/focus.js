@@ -57,24 +57,25 @@ function numTeX(x) {
       return s + frac(m === 1 ? `${p}` : `${p === 1 ? '' : p}\\sqrt{${m}}`, q);
   }
   for (const m of [5, 3, 2]) for (let q = 1; q <= 12; q++) for (let b = -12; b <= 12; b++) if (b) {
-    const r = x * q - b * Math.sqrt(m), i = Math.round(r);
+    const r = a * q - b * Math.sqrt(m), i = Math.round(r);
     if (i && Math.abs(i) < 40 && Math.abs(r - i) < 1e-7) {
       const B = `${Math.abs(b) === 1 ? '' : Math.abs(b)}\\sqrt{${m}}`;
       const body = `${i}${b < 0 ? '-' : '+'}${B}`;
-      return q === 1 ? `\\left(${body}\\right)` : `\\tfrac{${body}}{${q}}`;
+      return s + (q === 1 ? `\\left(${body}\\right)` : `\\tfrac{${body}}{${q}}`);
     }
   }
   return x.toFixed(3);
 }
-function combTeX(v, ids) {                          // sum_j v_j p_(ids_j)
-  let out = '';
+function combTerms(v, ids) {                        // sum_j v_j p_(ids_j), one TeX string per term
+  const out = [];
   v.forEach((x, j) => {
     const t = numTeX(x); if (t === '0') return;
     const coef = t === '1' ? '' : t === '-1' ? '-' : t;
-    out += (out && !coef.startsWith('-') ? '+' : '') + coef + ` p_{${ids[j] + 1}}`;
+    out.push((out.length && !coef.startsWith('-') ? '+' : '') + coef + ` p_{${ids[j] + 1}}`);
   });
-  return out || '0';
+  return out.length ? out : ['0'];
 }
+const combTeX = (v, ids) => combTerms(v, ids).join('');
 
 // ---------- polynomials ----------
 const evalP = (p, x) => p.reduce((s, [c, e]) => s + c * e.reduce((t, k, i) => t * x[i] ** k, 1), 0);
@@ -421,7 +422,7 @@ export async function open({ host, d3, tex, n, gens, comps, caption }) {
     if (!word.length) { $('.fout').innerHTML = `<span class="k">Showing</span> ${tex(p)}`; return; }
     const w = word.slice().reverse().map(x => `g_{${x.i + 1}}${x.k > 1 ? `^{${x.k}}` : ''}`).join('\\,');
     const v = vector(), v0 = start(comp), same = v.every((x, j) => Math.abs(x - v0[j]) < 1e-7);
-    const parts = combTeX(v, ids).split(/(?=[+-](?![^{]*\}))/).filter(Boolean);
+    const parts = combTerms(v, ids);
     $('.fout').innerHTML = `<span class="fmath">${tex(`${w}\\cdot ${p} =`)}</span> ` + parts.map(t => `<span class="fmath">${tex('{}' + t)}</span>`).join(' ') +
       (near(product(), eye(n)) ? `<div class="k">The product of these generators is the identity.</div>`
         : same ? `<div class="k">${tex(p)} is invariant under this element.</div>` : '');

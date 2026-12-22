@@ -598,7 +598,7 @@
   const EYE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
     '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   let focus = null, focusView = null, focusToken = 0, focusScroll = 0, SHAPE = null;
-  const shapeFor = () => SHAPE || (SHAPE = Promise.all([fetch('shape.json?v=ad05a03c').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), import('./lib/focus.js?v=ad05a03c')])
+  const shapeFor = () => SHAPE || (SHAPE = Promise.all([fetch('shape.json?v=e298ad77').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), import('./lib/focus.js?v=e298ad77')])
     .catch(e => { SHAPE = null; throw e; }));
 
   function setFocus(i) {
