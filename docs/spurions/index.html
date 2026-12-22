@@ -552,7 +552,7 @@
     form = f; store.set('spurions.form', f);
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.form === f));
     document.getElementById('lagNote').textContent = f === 'gm'
-      ? 'Each multiplet is rescaled by one positive rational relative to its polynomial form.' : '';
+      ? 'Each component is reduced to lowest terms, so it can differ from its polynomial form by a positive constant.' : '';
     renderLag(true);
   }
 
@@ -644,10 +644,12 @@
     }
     Promise.all([lagFor(g), basisFor()]).then(([L, B]) => {
       if (token !== lagToken || g !== G) return;
-      const rows = body.selectAll('.lline').data(ids, i => `${g.name}:${i}:${form}`);
+      // lines written in the other form are redrawn (a key with the form in it would match them)
+      body.selectAll('.lline').filter(function () { return this.dataset.form !== form; }).interrupt().remove();
+      const rows = body.selectAll('.lline').data(ids, i => `${g.name}:${i}`);
       if (focus !== null) rows.exit().interrupt().remove();
       else rows.exit().transition().duration(300).style('opacity', 0).remove();
-      rows.enter().append('div').attr('class', 'lline').style('opacity', 0)
+      rows.enter().append('div').attr('class', 'lline').attr('data-form', form).style('opacity', 0)
           .html(i => lineHTML(g.spurions[i], L.spurions[i][form] || L.spurions[i].poly))
           .on('mouseenter', (e, i) => highlightNode(i, true))
           .on('mouseleave', (e, i) => highlightNode(i, false))
